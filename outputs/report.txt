@@ -1,0 +1,8 @@
+
+========== AIR QUALITY REPORT ==========
+Period: 2026-06-09 14:12:27 to 2026-06-09 14:18:54
+Average AQI: 100.0
+Maximum AQI: 448
+Unhealthy events (AQI>150): 24
+Total records: 156
+========================================

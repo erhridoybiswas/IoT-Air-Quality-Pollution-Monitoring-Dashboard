@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Air Quality Dashboard | IoT Pollution Monitor</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        body {
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: auto;
+        }
+        h1 {
+            text-align: center;
+            color: white;
+            margin-bottom: 20px;
+            font-size: 2.2rem;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        .card {
+            background: rgba(255,255,255,0.95);
+            border-radius: 20px;
+            padding: 20px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+            text-align: center;
+            transition: transform 0.2s;
+        }
+        .card:hover {
+            transform: translateY(-5px);
+        }
+        .card h3 {
+            color: #1e3c72;
+            margin-bottom: 10px;
+            font-size: 1.2rem;
+        }
+        .value {
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: #2a5298;
+        }
+        .unit {
+            font-size: 1rem;
+            color: gray;
+        }
+        .alert-card {
+            background: #fff3cd;
+            border-left: 10px solid #ffc107;
+        }
+        .alert-active {
+            background: #f8d7da;
+            border-left: 10px solid #dc3545;
+            animation: pulse 1s infinite;
+        }
+        @keyframes pulse {
+            0% { background: #f8d7da; }
+            50% { background: #ffb3b3; }
+            100% { background: #f8d7da; }
+        }
+        .chart-container {
+            background: white;
+            border-radius: 20px;
+            padding: 20px;
+            margin-bottom: 30px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+        }
+        .report {
+            background: rgba(0,0,0,0.7);
+            color: white;
+            border-radius: 20px;
+            padding: 20px;
+            white-space: pre-wrap;
+            font-family: monospace;
+        }
+        footer {
+            text-align: center;
+            color: white;
+            margin-top: 30px;
+            font-size: 0.8rem;
+        }
+        .badge {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: bold;
+        }
+        .badge-good { background: #28a745; color: white; }
+        .badge-moderate { background: #ffc107; color: black; }
+        .badge-unhealthy { background: #fd7e14; color: white; }
+        .badge-hazardous { background: #dc3545; color: white; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🌍 IoT Air Quality & Pollution Monitoring Dashboard</h1>
+    
+    <div class="cards" id="cards">
+        <div class="card"><h3>Air Quality Index (AQI)</h3><div class="value" id="aqiValue">--</div><div class="unit">0-500 scale</div><div id="aqiCategory" class="badge mt-2">--</div></div>
+        <div class="card"><h3>🌡️ Temperature</h3><div class="value" id="tempValue">--</div><div class="unit">°C</div></div>
+        <div class="card"><h3>💧 Humidity</h3><div class="value" id="humValue">--</div><div class="unit">%</div></div>
+        <div class="card alert-card" id="alertCard"><h3>🚨 Alert Status</h3><div class="value" id="alertStatus">Normal</div></div>
+    </div>
+
+    <div class="chart-container">
+        <canvas id="aqiChart" width="400" height="200"></canvas>
+    </div>
+
+    <div class="report" id="reportArea">
+        Loading report...
+    </div>
+    <footer>Auto-refreshes every 5 seconds | Data from virtual sensors (or hardware via API)</footer>
+</div>
+
+<script>
+    let ctx = document.getElementById('aqiChart').getContext('2d');
+    let chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [{
+                label: 'AQI (Air Quality Index)',
+                data: [],
+                borderColor: '#dc3545',
+                backgroundColor: 'rgba(220,53,69,0.1)',
+                fill: true,
+                tension: 0.2,
+                pointRadius: 4
+            }]
+        },
+        options: {
+            responsive: true,
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    title: { display: true, text: 'AQI Value' }
+                }
+            }
+        }
+    });
+
+    function updateDashboard() {
+        fetch('/api/current')
+            .then(res => res.json())
+            .then(data => {
+                document.getElementById('aqiValue').innerText = data.aqi;
+                document.getElementById('tempValue').innerText = data.temperature;
+                document.getElementById('humValue').innerText = data.humidity;
+                
+                // Category badge
+                let cat = data.category;
+                let badgeClass = "";
+                if (cat === "Good") badgeClass = "badge-good";
+                else if (cat === "Moderate") badgeClass = "badge-moderate";
+                else if (cat.includes("Unhealthy")) badgeClass = "badge-unhealthy";
+                else if (cat === "Hazardous") badgeClass = "badge-hazardous";
+                document.getElementById('aqiCategory').innerHTML = `<span class="badge ${badgeClass}">${cat}</span>`;
+                
+                // Alert
+                let alertDiv = document.getElementById('alertCard');
+                let alertStatusSpan = document.getElementById('alertStatus');
+                if (data.alert) {
+                    alertStatusSpan.innerText = "⚠️ ACTIVE (AQI > 150)";
+                    alertDiv.classList.add('alert-active');
+                } else {
+                    alertStatusSpan.innerText = "✅ Normal";
+                    alertDiv.classList.remove('alert-active');
+                }
+            });
+        
+        fetch('/api/history')
+            .then(res => res.json())
+            .then(records => {
+                let labels = records.map(r => r.Timestamp.slice(-8)); // show time only
+                let aqiData = records.map(r => r.AQI);
+                chart.data.labels = labels;
+                chart.data.datasets[0].data = aqiData;
+                chart.update();
+            });
+        
+        fetch('/api/report')
+            .then(res => res.json())
+            .then(data => {
+                document.getElementById('reportArea').innerText = data.report;
+            });
+    }
+    
+    updateDashboard();
+    setInterval(updateDashboard, 5000);
+</script>
+</body>
+</html>
